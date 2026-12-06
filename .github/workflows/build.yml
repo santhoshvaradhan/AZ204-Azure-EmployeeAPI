@@ -1,4 +1,3 @@
-
 name: SonarQube CI
 
 on:
@@ -52,20 +51,14 @@ jobs:
         if: steps.cache-sonar.outputs.cache-hit != 'true'
         shell: powershell
         run: |
-          dotnet tool update dotnet-sonarscanner `
+          dotnet tool install dotnet-sonarscanner `
             --tool-path "$env:USERPROFILE\.sonar\cache\scanner"
 
-      # 6. Install code coverage tool
-      - name: Install dotnet-coverage
-        shell: powershell
-        run: |
-          dotnet tool install --global dotnet-coverage
-
-      # 7. Restore NuGet packages
+      # 6. Restore NuGet packages
       - name: Restore Dependencies
         run: dotnet restore
 
-      # 8. Begin SonarQube Analysis
+      # 7. Begin SonarQube Analysis
       - name: Begin SonarQube Analysis
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -75,22 +68,22 @@ jobs:
             /k:"santhoshvaradhan_AZ204-Azure-EmployeeAPI" `
             /o:"santhoshvaradhan" `
             /d:sonar.token="$env:SONAR_TOKEN" `
-            /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml
+            /d:sonar.cs.opencover.reportsPaths="**/coverage.opencover.xml"
 
-      # 9. Build application and test projects
+      # 8. Build application and test projects
       - name: Build Solution
         run: dotnet build --no-restore --configuration Release
 
-      # 10. Execute unit tests and generate coverage
+      # 9. Execute unit tests and generate coverage
       - name: Run Unit Tests and Generate Coverage
         shell: powershell
         run: |
-          dotnet-coverage collect `
-            "dotnet test --no-build --no-restore --configuration Release" `
-            -f xml `
-            -o coverage.xml
+          dotnet test AZ204-Azure-EmployeeAPI-Tests/AZ204-Azure-EmployeeAPI-Tests.csproj --no-build --no-restore --configuration Release --results-directory ./TestResults --collect:"XPlat Code Coverage;Format=opencover"
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
 
-      # 11. Complete SonarQube Analysis
+      # 10. Complete SonarQube Analysis
       - name: End SonarQube Analysis
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
