@@ -8,19 +8,29 @@ using Microsoft.EntityFrameworkCore;
 
 
 
+
 var builder = WebApplication.CreateBuilder(args);
 
-//builder.Configuration.AddAzureKeyVault(
-//    new Uri("https://kv-santhosh-employee.vault.azure.net/"),
-//    new DefaultAzureCredential());
-//builder.Configuration.AddAzureKeyVault(
-//    new Uri("https://kv-santhosh-employee.vault.azure.net/"),
-//    new DefaultAzureCredential());
+builder.Services.AddHealthChecks();
+
+
+
+Console.WriteLine("Starting Key Vault Authentication");
+
+var start = DateTime.Now;
+
+builder.Configuration.AddAzureKeyVault(
+    new Uri("https://kv-santhosh-employee.vault.azure.net/"),
+    new DefaultAzureCredential());
+
+Console.WriteLine($"Key Vault Authentication Completed in {(DateTime.Now - start).TotalSeconds} seconds");
+
+Console.WriteLine("Key Vault Loaded Successfully");
 
 Console.WriteLine("Key Vault Loaded");
 
-var connectionString =
-    builder.Configuration["EmployeeSqlConnectionString"];
+var connectionString = builder.Configuration["EmployeeSqlConnectionString"] ?? throw new InvalidOperationException("EmployeeSqlConnectionString is not configured.");
+
 
 Console.WriteLine($"Secret Found: {!string.IsNullOrEmpty(connectionString)}");
 // Add services to the container.
@@ -35,25 +45,20 @@ builder.Services.AddSwaggerGen(options =>
 
 // Add database context with SQL Server provider
 
-//var connectionString =
-//    builder.Configuration["EmployeeSqlConnectionString"]?? throw new InvalidOperationException("EmployeeSqlConnectionString is not configured.");
-
-//builder.Services.AddDbContext<ApplicationDbContext>(options =>
-//    options.UseSqlServer(
-//        builder.Configuration.GetConnectionString(connectionString),
-//        sql => sql.EnableRetryOnFailure(maxRetryCount: 5, maxRetryDelay: TimeSpan.FromSeconds(10), errorNumbersToAdd: null)));
-
-
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(
-        builder.Configuration.GetConnectionString("DefaultConnection")));
+        connectionString,
+        sql => sql.EnableRetryOnFailure(
+            maxRetryCount: 5,
+            maxRetryDelay: TimeSpan.FromSeconds(10),
+            errorNumbersToAdd: null)));
+
+
+var blobstorage = builder.Configuration["Employee-BlobStorage-Connection"] ?? throw new InvalidOperationException("BlobStorageConnectionString is not configured.");
 
 builder.Services.AddSingleton(x =>
 {
-    string? connectionString =
-        builder.Configuration.GetConnectionString("BlobStorage");
-
-    return new BlobServiceClient(connectionString);
+    return new BlobServiceClient(blobstorage);
 });
 
 builder.Services.AddScoped<IEmployeeRepository, EmployeeRepository>();
@@ -61,11 +66,14 @@ builder.Services.AddScoped<IEmployeeService, EmployeeService>();
 builder.Services.AddScoped<IBlobStorageService, BlobStorageService>();
 
 
-
 var app = builder.Build();
 
+app.MapHealthChecks("/health");
+
 // Swagger is enabled in all environments to simplify Azure App Service practice.
+
 app.UseSwagger();
+
 app.UseSwaggerUI();
 
 app.UseHttpsRedirection();

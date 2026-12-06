@@ -8,7 +8,7 @@ public enum FileOperationStatus
     AlreadyExists
 }
 
-public record FileInfoDto(string FileName, long Size, string? ContentType, DateTimeOffset? LastModified);
+public record FileInfoDto(string FileName, long Size, string? ContentType, DateTimeOffset? LastModified, string Url);
 
 public record FileDownload(Stream Content, string ContentType, string FileName);
 

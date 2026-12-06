@@ -24,7 +24,8 @@ public class BlobStorageService : IBlobStorageService
         }
 
         await _container.CreateIfNotExistsAsync(cancellationToken: cancellationToken);
-        var blob = _container.GetBlobClient(fileName);
+        var uniqueFileName = $"{Guid.NewGuid():N}_{DateTime.UtcNow:yyyyMMddHHmmssfff}_{fileName}";
+        var blob = _container.GetBlobClient(uniqueFileName);
         var options = new BlobUploadOptions
         {
             HttpHeaders = new BlobHttpHeaders { ContentType = ResolveContentType(fileName, contentType) },
@@ -53,11 +54,13 @@ public class BlobStorageService : IBlobStorageService
 
         await foreach (var item in _container.GetBlobsAsync(cancellationToken: cancellationToken))
         {
+            var blob = _container.GetBlobClient(item.Name);
             files.Add(new FileInfoDto(
                 item.Name,
                 item.Properties.ContentLength ?? 0,
                 item.Properties.ContentType,
-                item.Properties.LastModified));
+                item.Properties.LastModified,
+                blob.Uri.AbsoluteUri));
         }
 
         return files;
@@ -120,7 +123,7 @@ public class BlobStorageService : IBlobStorageService
     private static async Task<FileInfoDto> GetInfoAsync(BlobClient blob, CancellationToken cancellationToken)
     {
         var props = (await blob.GetPropertiesAsync(cancellationToken: cancellationToken)).Value;
-        return new FileInfoDto(blob.Name, props.ContentLength, props.ContentType, props.LastModified);
+        return new FileInfoDto(blob.Name, props.ContentLength, props.ContentType, props.LastModified, blob.Uri.AbsoluteUri);
     }
 
     private static bool IsValidName(string? fileName) =>
