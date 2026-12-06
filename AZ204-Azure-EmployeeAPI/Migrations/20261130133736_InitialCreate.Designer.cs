@@ -86,7 +86,7 @@ namespace AZ204_Azure_EmployeeAPI.Migrations
                         new
                         {
                             Id = 1,
-                            DateOfJoining = new DateTime(2022, 1, 10, 0, 0, 0, 0, DateTimeKind.Unspecified),
+                            DateOfJoining = new DateTime(2022, 1, 10, 0, 0, 0, 0, DateTimeKind.Utc),
                             Department = "IT",
                             Designation = "Developer",
                             Email = "john.doe@contoso.com",
@@ -100,7 +100,7 @@ namespace AZ204_Azure_EmployeeAPI.Migrations
                         new
                         {
                             Id = 2,
-                            DateOfJoining = new DateTime(2021, 6, 1, 0, 0, 0, 0, DateTimeKind.Unspecified),
+                            DateOfJoining = new DateTime(2021, 6, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Department = "HR",
                             Designation = "HR Manager",
                             Email = "jane.smith@contoso.com",

@@ -20,7 +20,7 @@ public sealed class EmployeeServiceTests
         var result = await service.GetAllAsync(cancellationToken);
 
         // Assert
-        Assert.Equal(new[] { first, second }, result);
+        Assert.Equal([first, second], result);
         Assert.Equal(1, repository.GetAllCallCount);
         Assert.Equal(cancellationToken, repository.GetAllCancellationToken);
     }
@@ -55,7 +55,7 @@ public sealed class EmployeeServiceTests
 
         // Assert
         Assert.Same(employee, result);
-        Assert.Equal(1, repository.GetByIdCalls.Count);
+        Assert.Single(repository.GetByIdCalls);
         Assert.Equal((27, false, cancellationToken), repository.GetByIdCalls[0]);
     }
 
@@ -71,7 +71,7 @@ public sealed class EmployeeServiceTests
 
         // Assert
         Assert.Null(result);
-        Assert.Equal(1, repository.GetByIdCalls.Count);
+        Assert.Single(repository.GetByIdCalls);
         Assert.Equal((404, false, CancellationToken.None), repository.GetByIdCalls[0]);
     }
 
@@ -96,8 +96,8 @@ public sealed class EmployeeServiceTests
         Assert.Equal(cancellationToken, repository.AddedCancellationTokens[0]);
         Assert.Equal(1, repository.SaveChangesCallCount);
         Assert.Equal(cancellationToken, repository.SaveChangesCancellationToken);
-        Assert.Equal(new[] { ("EMP913", (int?)null, cancellationToken) }, repository.EmployeeCodeChecks);
-        Assert.Equal(new[] { ("new@example.test", (int?)null, cancellationToken) }, repository.EmailChecks);
+        Assert.Equal([("EMP913", (int?)null, cancellationToken)], repository.EmployeeCodeChecks);
+        Assert.Equal([("new@example.test", (int?)null, cancellationToken)], repository.EmailChecks);
     }
 
     [Fact]
@@ -114,12 +114,12 @@ public sealed class EmployeeServiceTests
         // Assert
         Assert.False(result.Succeeded);
         Assert.Null(result.Employee);
-        Assert.Equal(new[] { "EmployeeCode already exists." }, result.Errors[nameof(Employee.EmployeeCode)]);
-        Assert.Equal(1, repository.EmployeeCodeChecks.Count);
+        Assert.Equal(["EmployeeCode already exists."], result.Errors[nameof(Employee.EmployeeCode)]);
+        Assert.Single(repository.EmployeeCodeChecks);
         Assert.Equal(("EMP005", (int?)null, CancellationToken.None), repository.EmployeeCodeChecks[0]);
         Assert.Equal(0, repository.AddCallCount);
         Assert.Equal(0, repository.SaveChangesCallCount);
-        Assert.Equal(1, repository.Employees.Count);
+        Assert.Single(repository.Employees);
     }
 
     [Fact]
@@ -136,7 +136,7 @@ public sealed class EmployeeServiceTests
         // Assert
         Assert.False(result.Succeeded);
         Assert.Null(result.Employee);
-        Assert.Equal(new[] { "Email already exists." }, result.Errors[nameof(Employee.Email)]);
+        Assert.Equal(["Email already exists."], result.Errors[nameof(Employee.Email)]);
         Assert.Single(repository.EmailChecks);
         Assert.Equal(("taken@example.test", (int?)null, CancellationToken.None), repository.EmailChecks[0]);
         Assert.Equal(0, repository.AddCallCount);
@@ -234,7 +234,7 @@ public sealed class EmployeeServiceTests
         // Assert
         Assert.False(result.Succeeded);
         Assert.Null(result.Employee);
-        Assert.Equal(new[] { "EmployeeCode already exists." }, result.Errors[nameof(Employee.EmployeeCode)]);
+        Assert.Equal(["EmployeeCode already exists."], result.Errors[nameof(Employee.EmployeeCode)]);
         Assert.Equal(("EMP008", (int?)id, CancellationToken.None), Assert.Single(repository.EmployeeCodeChecks));
         Assert.Equal(0, repository.UpdateCallCount);
         Assert.Equal(0, repository.SaveChangesCallCount);

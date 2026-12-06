@@ -5,9 +5,7 @@ using AZ204_Azure_EmployeeAPI.Services;
 using Azure.Identity;
 using Azure.Storage.Blobs;
 using Microsoft.EntityFrameworkCore;
-
-
-
+using System.Diagnostics;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -17,13 +15,16 @@ builder.Services.AddHealthChecks();
 
 Console.WriteLine("Starting Key Vault Authentication");
 
-var start = DateTime.Now;
+var stopwatch = Stopwatch.StartNew();
+var keyVaultUri = builder.Configuration["KeyVaultUri"]
+    ?? throw new InvalidOperationException("KeyVaultUri is not configured.");
 
 builder.Configuration.AddAzureKeyVault(
-    new Uri("https://kv-santhosh-employee.vault.azure.net/"),
+    new Uri(keyVaultUri),
     new DefaultAzureCredential());
 
-Console.WriteLine($"Key Vault Authentication Completed in {(DateTime.Now - start).TotalSeconds} seconds");
+stopwatch.Stop();
+Console.WriteLine($"Key Vault Authentication Completed in {stopwatch.Elapsed.TotalSeconds} seconds");
 
 Console.WriteLine("Key Vault Loaded Successfully");
 
@@ -82,4 +83,4 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-app.Run();
+await app.RunAsync();

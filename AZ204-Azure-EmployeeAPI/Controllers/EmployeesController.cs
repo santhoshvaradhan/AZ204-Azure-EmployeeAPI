@@ -15,6 +15,7 @@ public class EmployeesController(IEmployeeService employeeService) : ControllerB
     /// <summary>
     /// Gets all employees.
     /// </summary>
+    /// <param name="ct">Cancellation token.</param>
     /// <returns>List of employees.</returns>
     /// <response code="200">Returns the list of employees.</response>
     [HttpGet]
@@ -28,6 +29,7 @@ public class EmployeesController(IEmployeeService employeeService) : ControllerB
     /// Gets an employee by id.
     /// </summary>
     /// <param name="id">Employee id.</param>
+    /// <param name="ct">Cancellation token.</param>
     /// <response code="200">Returns the employee.</response>
     /// <response code="404">Employee not found.</response>
     [HttpGet("{id:int}")]
@@ -43,6 +45,7 @@ public class EmployeesController(IEmployeeService employeeService) : ControllerB
     /// Creates a new employee.
     /// </summary>
     /// <param name="employee">Employee details. Id is ignored and assigned by the server.</param>
+    /// <param name="ct">Cancellation token.</param>
     /// <response code="201">Employee created.</response>
     /// <response code="400">Invalid request or duplicate employee code/email.</response>
     [HttpPost]
@@ -65,6 +68,7 @@ public class EmployeesController(IEmployeeService employeeService) : ControllerB
     /// </summary>
     /// <param name="id">Employee id.</param>
     /// <param name="employee">Updated employee details.</param>
+    /// <param name="ct">Cancellation token.</param>
     /// <response code="200">Employee updated.</response>
     /// <response code="400">Invalid request, id mismatch, or duplicate employee code/email.</response>
     /// <response code="404">Employee not found.</response>
@@ -99,6 +103,7 @@ public class EmployeesController(IEmployeeService employeeService) : ControllerB
     /// Deletes an employee.
     /// </summary>
     /// <param name="id">Employee id.</param>
+    /// <param name="ct">Cancellation token.</param>
     /// <response code="200">Employee deleted; returns the removed employee.</response>
     /// <response code="404">Employee not found.</response>
     [HttpDelete("{id:int}")]

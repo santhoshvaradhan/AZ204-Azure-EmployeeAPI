@@ -42,7 +42,7 @@ public sealed class EmployeesControllerTests
         var response = Assert.IsType<OkObjectResult>(result.Result);
         Assert.Equal(200, response.StatusCode);
         Assert.Same(employees, response.Value);
-        Assert.Empty(Assert.IsAssignableFrom<IEnumerable<Employee>>(response.Value));
+        Assert.Empty(Assert.IsType<IEnumerable<Employee>>(response.Value, exactMatch: false));
         Assert.Single(service.GetAllCalls);
     }
 
@@ -134,8 +134,8 @@ public sealed class EmployeesControllerTests
         Assert.Null(response.StatusCode);
         var problem = Assert.IsType<ValidationProblemDetails>(response.Value);
         Assert.Null(problem.Status);
-        Assert.Equal(new[] { "Email is required." }, problem.Errors[nameof(Employee.Email)]);
-        Assert.Equal(new[] { "EmployeeCode already exists." }, problem.Errors[nameof(Employee.EmployeeCode)]);
+        Assert.Equal(["Email is required."], problem.Errors[nameof(Employee.Email)]);
+        Assert.Equal(["EmployeeCode already exists."], problem.Errors[nameof(Employee.EmployeeCode)]);
         Assert.Equal((employee, cancellationToken), Assert.Single(service.CreateCalls));
         Assert.Empty(service.UpdateCalls);
     }
@@ -229,7 +229,7 @@ public sealed class EmployeesControllerTests
         Assert.Null(response.StatusCode);
         var problem = Assert.IsType<ValidationProblemDetails>(response.Value);
         Assert.Null(problem.Status);
-        Assert.Equal(new[] { "Email already exists." }, problem.Errors[nameof(Employee.Email)]);
+        Assert.Equal(["Email already exists."], problem.Errors[nameof(Employee.Email)]);
         Assert.Equal((id, employee, CancellationToken.None), Assert.Single(service.UpdateCalls));
         Assert.Empty(service.DeleteCalls);
     }
@@ -279,8 +279,8 @@ public sealed class EmployeesControllerTests
         var action = typeof(EmployeesController).GetMethod(actionName);
         Assert.NotNull(action);
         var badRequest = Assert.Single(action!.GetCustomAttributes(typeof(ProducesResponseTypeAttribute), inherit: true)
-            .Cast<ProducesResponseTypeAttribute>()
-            .Where(attribute => attribute.Type == typeof(ValidationProblemDetails)));
+            .Cast<ProducesResponseTypeAttribute>(),
+            attribute => attribute.Type == typeof(ValidationProblemDetails));
         Assert.Equal(400, badRequest.StatusCode);
     }
     private static Employee CreateEmployee(int id, string employeeCode) => new()

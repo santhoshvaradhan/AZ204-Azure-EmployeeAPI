@@ -146,7 +146,7 @@ public sealed class FilesControllerTests
         var response = Assert.IsType<OkObjectResult>(result);
         Assert.Equal(200, response.StatusCode);
         Assert.Same(files, response.Value);
-        Assert.Collection(Assert.IsAssignableFrom<IReadOnlyList<FileInfoDto>>(response.Value),
+        Assert.Collection(Assert.IsType<IReadOnlyList<FileInfoDto>>(response.Value, exactMatch: false),
             file => Assert.Equal(CreateInfo("first.txt", 4, "text/plain"), file),
             file => Assert.Equal(CreateInfo("photo.png", 128, "image/png"), file));
         Assert.Equal(cancellationToken, Assert.Single(service.ListCalls));
@@ -168,7 +168,7 @@ public sealed class FilesControllerTests
         var response = Assert.IsType<OkObjectResult>(result);
         Assert.Equal(200, response.StatusCode);
         Assert.Same(files, response.Value);
-        Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<FileInfoDto>>(response.Value));
+        Assert.Empty(Assert.IsType<IReadOnlyList<FileInfoDto>>(response.Value, exactMatch: false));
         Assert.Single(service.ListCalls);
     }
 
@@ -198,8 +198,8 @@ public sealed class FilesControllerTests
         await response.FileStream.CopyToAsync(downloaded);
         Assert.Equal(bytes, downloaded.ToArray());
         var declaredSuccess = Assert.Single(typeof(FilesController).GetMethod(nameof(FilesController.Download))!
-            .GetCustomAttributes(typeof(ProducesResponseTypeAttribute), true).Cast<ProducesResponseTypeAttribute>()
-            .Where(attribute => attribute.Type == typeof(FileResult)));
+            .GetCustomAttributes(typeof(ProducesResponseTypeAttribute), true).Cast<ProducesResponseTypeAttribute>(),
+            attribute => attribute.Type == typeof(FileResult));
         Assert.Equal(200, declaredSuccess.StatusCode);
         Assert.Equal((fileName, cancellationToken), Assert.Single(service.DownloadCalls));
         Assert.Empty(service.DeleteCalls);
@@ -379,7 +379,7 @@ public sealed class FilesControllerTests
         Assert.Equal((fileName, cancellationToken), Assert.Single(service.DeleteCalls));
     }
 
-    private static IFormFile CreateFile(byte[] content, string fileName = "report.txt", string contentType = "text/plain") =>
+    private static FormFile CreateFile(byte[] content, string fileName = "report.txt", string contentType = "text/plain") =>
         new FormFile(new MemoryStream(content), 0, content.Length, "file", fileName)
         {
             Headers = new HeaderDictionary(),
@@ -389,7 +389,7 @@ public sealed class FilesControllerTests
     private static FileInfoDto CreateInfo(string fileName, long size, string? contentType) =>
         new(fileName, size, contentType, new DateTimeOffset(2025, 2, 3, 4, 5, 6, TimeSpan.Zero), $"memory://files/{fileName}");
 
-    private sealed record FileWriteCall(string FileName, string? ContentType, CancellationToken CancellationToken, byte[] Content);
+    private sealed record FileWriteCall(string FileName, string? ContentType, byte[] Content, CancellationToken CancellationToken);
 
     private sealed class BlobStorageServiceFake : IBlobStorageService
     {
@@ -408,7 +408,7 @@ public sealed class FilesControllerTests
         public async Task<FileOperationResult<FileInfoDto>> UploadAsync(
             string fileName, Stream content, string? contentType, CancellationToken cancellationToken)
         {
-            UploadCalls.Add(new(fileName, contentType, cancellationToken, await ReadContentAsync(content, cancellationToken)));
+            UploadCalls.Add(new(fileName, contentType, await ReadContentAsync(content, cancellationToken), cancellationToken));
             return UploadResult;
         }
 
@@ -427,7 +427,7 @@ public sealed class FilesControllerTests
         public async Task<FileOperationResult<FileInfoDto>> UpdateAsync(
             string fileName, Stream content, string? contentType, CancellationToken cancellationToken)
         {
-            UpdateCalls.Add(new(fileName, contentType, cancellationToken, await ReadContentAsync(content, cancellationToken)));
+            UpdateCalls.Add(new(fileName, contentType, await ReadContentAsync(content, cancellationToken), cancellationToken));
             return UpdateResult;
         }
 

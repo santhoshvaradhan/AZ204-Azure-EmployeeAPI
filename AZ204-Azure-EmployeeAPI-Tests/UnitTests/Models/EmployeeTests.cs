@@ -155,7 +155,7 @@ public sealed class EmployeeTests
         Assert.Equal(100000000.01m, employee.Salary);
     }
 
-    private static IList<ValidationResult> Validate(Employee employee)
+    private static List<ValidationResult> Validate(Employee employee)
     {
         var errors = new List<ValidationResult>();
         Validator.TryValidateObject(employee, new ValidationContext(employee), errors, validateAllProperties: true);

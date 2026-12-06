@@ -8,6 +8,7 @@ namespace AZ204_Azure_EmployeeAPI.Models;
 public class Employee
 {
     /// <summary>Unique identifier. Assigned by the server.</summary>
+    [Required]
     public int Id { get; set; }
 
     /// <summary>Business code of the employee, e.g. EMP001.</summary>
@@ -38,5 +39,6 @@ public class Employee
     [Required]
     public DateTime DateOfJoining { get; set; }
 
+    [Required]
     public bool IsActive { get; set; } = true;
 }

@@ -11,6 +11,7 @@ namespace AZ204_Azure_EmployeeAPI.Controllers;
 public class FilesController : ControllerBase
 {
 	private const long MaxFileSizeBytes = 5 * 1024 * 1024;
+	private const string InvalidFileNameMessage = "Invalid file name.";
 	private readonly IBlobStorageService _blobStorageService;
 
 	public FilesController(IBlobStorageService blobStorageService)
@@ -44,7 +45,7 @@ public class FilesController : ControllerBase
 		{
 			FileOperationStatus.Success => CreatedAtAction(nameof(Download), new { fileName = result.Value!.FileName }, result.Value),
 			FileOperationStatus.AlreadyExists => Conflict($"File '{file.FileName}' already exists."),
-			_ => BadRequest("Invalid file name.")
+			_ => BadRequest(InvalidFileNameMessage)
 		};
 	}
 
@@ -74,7 +75,7 @@ public class FilesController : ControllerBase
 		{
 			FileOperationStatus.Success => File(result.Value!.Content, result.Value.ContentType, result.Value.FileName),
 			FileOperationStatus.NotFound => NotFound(),
-			_ => BadRequest("Invalid file name.")
+			_ => BadRequest(InvalidFileNameMessage)
 		};
 	}
 
@@ -104,7 +105,7 @@ public class FilesController : ControllerBase
 		{
 			FileOperationStatus.Success => Ok(result.Value),
 			FileOperationStatus.NotFound => NotFound(),
-			_ => BadRequest("Invalid file name.")
+			_ => BadRequest(InvalidFileNameMessage)
 		};
 	}
 
@@ -126,11 +127,11 @@ public class FilesController : ControllerBase
 		{
 			FileOperationStatus.Success => NoContent(),
 			FileOperationStatus.NotFound => NotFound(),
-			_ => BadRequest("Invalid file name.")
+			_ => BadRequest(InvalidFileNameMessage)
 		};
 	}
 
-	private IActionResult? ValidateFile(IFormFile? file)
+	private BadRequestObjectResult? ValidateFile(IFormFile? file)
 	{
 		if (file is null || file.Length == 0)
 		{
