@@ -224,6 +224,21 @@ public sealed class FilesControllerTests
     }
 
     [Fact]
+    public async Task Download_InvalidName_ReturnsBadRequest()
+    {
+        const string fileName = "invalid\\name.txt";
+        var service = new BlobStorageServiceFake { DownloadResult = new(FileOperationStatus.InvalidName) };
+        var controller = new FilesController(service);
+
+        var result = await controller.Download(fileName, CancellationToken.None);
+
+        var response = Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Equal(400, response.StatusCode);
+        Assert.Equal("Invalid file name.", response.Value);
+        Assert.Equal((fileName, CancellationToken.None), Assert.Single(service.DownloadCalls));
+    }
+
+    [Fact]
     public async Task Update_ValidFile_ReturnsOkWithUpdatedMetadata()
     {
         // Arrange
@@ -377,6 +392,21 @@ public sealed class FilesControllerTests
         var response = Assert.IsType<NotFoundResult>(result);
         Assert.Equal(404, response.StatusCode);
         Assert.Equal((fileName, cancellationToken), Assert.Single(service.DeleteCalls));
+    }
+
+    [Fact]
+    public async Task Delete_InvalidName_ReturnsBadRequest()
+    {
+        const string fileName = "invalid\\name.txt";
+        var service = new BlobStorageServiceFake { DeleteResult = new(FileOperationStatus.InvalidName) };
+        var controller = new FilesController(service);
+
+        var result = await controller.Delete(fileName, CancellationToken.None);
+
+        var response = Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Equal(400, response.StatusCode);
+        Assert.Equal("Invalid file name.", response.Value);
+        Assert.Equal((fileName, CancellationToken.None), Assert.Single(service.DeleteCalls));
     }
 
     private static FormFile CreateFile(byte[] content, string fileName = "report.txt", string contentType = "text/plain") =>

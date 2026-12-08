@@ -151,6 +151,141 @@ public sealed class BlobStorageServiceTests
         Assert.Equal(0, container.GetBlobClientCallCount);
     }
 
+    [Fact]
+    public async Task ListAsync_ContainerDoesNotExist_ReturnsEmptyWithoutListingBlobs()
+    {
+        var container = new StubBlobContainerClient(new StubBlobClient());
+        var service = CreateService(container);
+
+        var result = await service.ListAsync(CancellationToken.None);
+
+        Assert.Empty(result);
+        Assert.Equal(0, container.GetBlobsCallCount);
+    }
+
+    [Fact]
+    public async Task ListAsync_ExistingContainer_ReturnsBlobMetadata()
+    {
+        var modified = new DateTimeOffset(2025, 2, 3, 4, 5, 6, TimeSpan.Zero);
+        var item = BlobsModelFactory.BlobItem(
+            "report.txt",
+            properties: BlobsModelFactory.BlobItemProperties(
+                accessTierInferred: false,
+                contentLength: 3,
+                contentType: "text/plain",
+                lastModified: modified));
+        var blob = new StubBlobClient();
+        var container = new StubBlobContainerClient(blob, exists: true, blobs: [item]);
+        var service = CreateService(container);
+
+        var result = await service.ListAsync(CancellationToken.None);
+
+        var info = Assert.Single(result);
+        Assert.Equal("report.txt", info.FileName);
+        Assert.Equal(3, info.Size);
+        Assert.Equal("text/plain", info.ContentType);
+        Assert.Equal(modified, info.LastModified);
+        Assert.Equal("https://unit.test/employee-documents/report.txt", info.Url);
+        Assert.Equal(1, container.GetBlobsCallCount);
+    }
+
+    [Fact]
+    public async Task DownloadAsync_MissingBlob_ReturnsNotFound()
+    {
+        var blob = new StubBlobClient { DownloadException = new RequestFailedException(404, "not found") };
+        var service = CreateService(new StubBlobContainerClient(blob));
+
+        var result = await service.DownloadAsync("missing.txt", CancellationToken.None);
+
+        Assert.Equal(FileOperationStatus.NotFound, result.Status);
+        Assert.Null(result.Value);
+    }
+
+    [Fact]
+    public async Task DownloadAsync_ExistingBlob_ReturnsStreamWithResolvedContentType()
+    {
+        await using var content = new MemoryStream([1, 2, 3]);
+        var details = BlobsModelFactory.BlobDownloadDetails(contentType: "application/octet-stream");
+        var blob = new StubBlobClient
+        {
+            DownloadResult = BlobsModelFactory.BlobDownloadStreamingResult(content, details)
+        };
+        var service = CreateService(new StubBlobContainerClient(blob));
+
+        var result = await service.DownloadAsync("report.txt", CancellationToken.None);
+
+        Assert.Equal(FileOperationStatus.Success, result.Status);
+        Assert.NotNull(result.Value);
+        Assert.Same(content, result.Value.Content);
+        Assert.Equal("text/plain", result.Value.ContentType);
+        Assert.Equal("report.txt", result.Value.FileName);
+        Assert.Equal(1, blob.DownloadCallCount);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_MissingBlob_ReturnsNotFoundWithoutUploading()
+    {
+        var blob = new StubBlobClient { ExistsResult = false };
+        var service = CreateService(new StubBlobContainerClient(blob));
+        await using var content = new MemoryStream([1, 2, 3]);
+
+        var result = await service.UpdateAsync("report.txt", content, "text/plain", CancellationToken.None);
+
+        Assert.Equal(FileOperationStatus.NotFound, result.Status);
+        Assert.Null(result.Value);
+        Assert.Equal(0, blob.UploadCount);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ExistingBlob_UploadsContentAndReturnsMetadata()
+    {
+        var modified = new DateTimeOffset(2025, 2, 3, 4, 5, 6, TimeSpan.Zero);
+        var blob = new StubBlobClient
+        {
+            ExistsResult = true,
+            Properties = BlobsModelFactory.BlobProperties(
+                contentLength: 3,
+                contentType: "text/plain",
+                lastModified: modified)
+        };
+        var service = CreateService(new StubBlobContainerClient(blob));
+        await using var content = new MemoryStream([1, 2, 3]);
+
+        var result = await service.UpdateAsync("report.txt", content, "text/plain", CancellationToken.None);
+
+        Assert.Equal(FileOperationStatus.Success, result.Status);
+        Assert.NotNull(result.Value);
+        Assert.Equal("report.txt", result.Value.FileName);
+        Assert.Equal(3, result.Value.Size);
+        Assert.Equal(modified, result.Value.LastModified);
+        Assert.Equal(new byte[] { 1, 2, 3 }, blob.UploadedContent);
+        Assert.Equal("text/plain", blob.UploadOptions?.HttpHeaders.ContentType);
+        Assert.Equal(1, blob.GetPropertiesCallCount);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_MissingBlob_ReturnsNotFound()
+    {
+        var service = CreateService(new StubBlobContainerClient(new StubBlobClient()));
+
+        var result = await service.DeleteAsync("missing.txt", CancellationToken.None);
+
+        Assert.Equal(FileOperationStatus.NotFound, result.Status);
+        Assert.False(result.Value);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_ExistingBlob_ReturnsSuccess()
+    {
+        var blob = new StubBlobClient { DeleteResult = true };
+        var service = CreateService(new StubBlobContainerClient(blob));
+
+        var result = await service.DeleteAsync("report.txt", CancellationToken.None);
+
+        Assert.Equal(FileOperationStatus.Success, result.Status);
+        Assert.True(result.Value);
+    }
+
     private static BlobStorageService CreateService(BlobContainerClient? container = null)
     {
         var blobServiceClient = container is null
@@ -165,10 +300,36 @@ public sealed class BlobStorageServiceTests
         public override BlobContainerClient GetBlobContainerClient(string blobContainerName) => container;
     }
 
-    private sealed class StubBlobContainerClient(StubBlobClient blob) : BlobContainerClient
+    private sealed class StubBlobContainerClient(
+        StubBlobClient blob,
+        bool exists = false,
+        IReadOnlyList<BlobItem>? blobs = null) : BlobContainerClient
     {
+        private readonly IReadOnlyList<BlobItem> _blobs = blobs ?? [];
+
         public int CreateIfNotExistsCallCount { get; private set; }
         public int GetBlobClientCallCount { get; private set; }
+        public int GetBlobsCallCount { get; private set; }
+
+        public override Task<Response<bool>> ExistsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Response.FromValue(exists, new StubResponse()));
+
+        public override AsyncPageable<BlobItem> GetBlobsAsync(
+            GetBlobsOptions options,
+            CancellationToken cancellationToken = default) => GetBlobsPage();
+
+        public override AsyncPageable<BlobItem> GetBlobsAsync(
+            BlobTraits traits = BlobTraits.None,
+            BlobStates states = BlobStates.None,
+            string? prefix = null,
+            CancellationToken cancellationToken = default) => GetBlobsPage();
+
+        private AsyncPageable<BlobItem> GetBlobsPage()
+        {
+            GetBlobsCallCount++;
+            return AsyncPageable<BlobItem>.FromPages(
+                [Page<BlobItem>.FromValues(_blobs, null, new StubResponse())]);
+        }
 
         public override Task<Response<BlobContainerInfo>> CreateIfNotExistsAsync(
             PublicAccessType publicAccessType = PublicAccessType.None,
@@ -197,11 +358,40 @@ public sealed class BlobStorageServiceTests
         public BlobUploadOptions? UploadOptions { get; private set; }
         public byte[] UploadedContent { get; private set; } = [];
         public Exception? UploadException { get; init; }
+        public RequestFailedException? DownloadException { get; init; }
+        public BlobDownloadStreamingResult? DownloadResult { get; init; }
+        public bool ExistsResult { get; init; }
+        public bool DeleteResult { get; init; }
         public int UploadCount { get; private set; }
+        public int DownloadCallCount { get; private set; }
         public int GetPropertiesCallCount { get; private set; }
 
         public override string Name => _name;
         public override Uri Uri => _uri;
+
+        public override Task<Response<bool>> ExistsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Response.FromValue(ExistsResult, new StubResponse()));
+
+        public override Task<Response<BlobDownloadStreamingResult>> DownloadStreamingAsync(
+            BlobDownloadOptions? options = null,
+            CancellationToken cancellationToken = default)
+        {
+            DownloadCallCount++;
+            if (DownloadException is not null)
+            {
+                throw DownloadException;
+            }
+
+            return Task.FromResult(Response.FromValue(
+                DownloadResult ?? throw new InvalidOperationException("No download result configured."),
+                new StubResponse()));
+        }
+
+        public override Task<Response<bool>> DeleteIfExistsAsync(
+            DeleteSnapshotsOption snapshotsOption = DeleteSnapshotsOption.None,
+            BlobRequestConditions? conditions = null,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Response.FromValue(DeleteResult, new StubResponse()));
 
         public void SetIdentity(string name)
         {
