@@ -92,3 +92,13 @@ jobs:
         run: |
           & "$env:USERPROFILE\.sonar\cache\scanner\dotnet-sonarscanner" end `
             /d:sonar.token="$env:SONAR_TOKEN"
+
+      # 11. Publish API for Azure deployment
+      - name: Publish API
+        run: |
+          dotnet publish AZ204-Azure-EmployeeAPI/AZ204-Azure-EmployeeAPI.csproj `
+            --configuration Release `
+            --no-build `
+            --no-restore `
+            --output ./publish
+        shell: powershell
