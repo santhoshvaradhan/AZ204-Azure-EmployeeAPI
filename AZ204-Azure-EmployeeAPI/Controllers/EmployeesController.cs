@@ -10,7 +10,9 @@ namespace AZ204_Azure_EmployeeAPI.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Produces("application/json")]
-public class EmployeesController(IEmployeeService employeeService) : ControllerBase
+public class EmployeesController(
+    IEmployeeService employeeService,
+    ILogger<EmployeesController> logger) : ControllerBase
 {
     /// <summary>
     /// Gets all employees.
@@ -80,6 +82,10 @@ public class EmployeesController(IEmployeeService employeeService) : ControllerB
     {
         if (employee.Id != 0 && employee.Id != id)
         {
+            logger.LogWarning(
+                "Employee update was rejected because the route and body ids do not match. RouteEmployeeId: {RouteEmployeeId}, BodyEmployeeId: {BodyEmployeeId}",
+                id,
+                employee.Id);
             ModelState.AddModelError(nameof(Employee.Id), "Id in the body does not match the id in the route.");
             return ValidationProblem(ModelState);
         }

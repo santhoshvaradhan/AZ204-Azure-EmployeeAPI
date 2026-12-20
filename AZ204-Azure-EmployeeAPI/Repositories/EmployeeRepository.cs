@@ -1,13 +1,17 @@
 using AZ204_Azure_EmployeeAPI.Data;
 using AZ204_Azure_EmployeeAPI.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace AZ204_Azure_EmployeeAPI.Repositories;
 
-public sealed class EmployeeRepository(ApplicationDbContext dbContext) : IEmployeeRepository
+public sealed class EmployeeRepository(
+    ApplicationDbContext dbContext,
+    ILogger<EmployeeRepository> logger) : IEmployeeRepository
 {
     public async Task<IReadOnlyList<Employee>> GetAllAsync(CancellationToken cancellationToken)
     {
+        logger.LogDebug("Querying all employees.");
         return await dbContext.Employees
             .AsNoTracking()
             .ToListAsync(cancellationToken);
@@ -18,6 +22,7 @@ public sealed class EmployeeRepository(ApplicationDbContext dbContext) : IEmploy
         bool trackChanges,
         CancellationToken cancellationToken)
     {
+        logger.LogDebug("Querying employee by id. EmployeeId: {EmployeeId}", id);
         IQueryable<Employee> query = dbContext.Employees;
 
         if (!trackChanges)
@@ -33,6 +38,7 @@ public sealed class EmployeeRepository(ApplicationDbContext dbContext) : IEmploy
         int? excludedId,
         CancellationToken cancellationToken)
     {
+        logger.LogDebug("Checking employee code uniqueness.");
         return dbContext.Employees
             .AsNoTracking()
             .Where(employee => excludedId == null || employee.Id != excludedId.Value)
@@ -44,6 +50,7 @@ public sealed class EmployeeRepository(ApplicationDbContext dbContext) : IEmploy
         int? excludedId,
         CancellationToken cancellationToken)
     {
+        logger.LogDebug("Checking employee email uniqueness.");
         return dbContext.Employees
             .AsNoTracking()
             .Where(employee => excludedId == null || employee.Id != excludedId.Value)
@@ -67,6 +74,7 @@ public sealed class EmployeeRepository(ApplicationDbContext dbContext) : IEmploy
 
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     {
+        logger.LogDebug("Saving employee database changes.");
         return dbContext.SaveChangesAsync(cancellationToken);
     }
 }

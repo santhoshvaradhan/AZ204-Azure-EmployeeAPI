@@ -2,6 +2,7 @@ using AZ204_Azure_EmployeeAPI.Data;
 using AZ204_Azure_EmployeeAPI.Models;
 using AZ204_Azure_EmployeeAPI.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AZ204_Azure_EmployeeAPI_Tests.UnitTests.Repositories;
 
@@ -14,7 +15,7 @@ public sealed class EmployeeRepositoryTests
         context.Employees.AddRange(CreateEmployee(1, "EMP001", "one@example.test"), CreateEmployee(2, "EMP002", "two@example.test"));
         await context.SaveChangesAsync();
         context.ChangeTracker.Clear();
-        var repository = new EmployeeRepository(context);
+        var repository = new EmployeeRepository(context, NullLogger<EmployeeRepository>.Instance);
 
         var result = await repository.GetAllAsync(CancellationToken.None);
 
@@ -33,7 +34,7 @@ public sealed class EmployeeRepositoryTests
         context.Employees.Add(CreateEmployee(7, "EMP007", "seven@example.test"));
         await context.SaveChangesAsync();
         context.ChangeTracker.Clear();
-        var repository = new EmployeeRepository(context);
+        var repository = new EmployeeRepository(context, NullLogger<EmployeeRepository>.Instance);
 
         var result = await repository.GetByIdAsync(7, trackChanges, CancellationToken.None);
 
@@ -50,7 +51,7 @@ public sealed class EmployeeRepositoryTests
         await using var context = CreateContext();
         context.Employees.Add(CreateEmployee(1, "EMP001", "one@example.test"));
         await context.SaveChangesAsync();
-        var repository = new EmployeeRepository(context);
+        var repository = new EmployeeRepository(context, NullLogger<EmployeeRepository>.Instance);
 
         var result = await repository.EmployeeCodeExistsAsync("EMP001", excludedId, CancellationToken.None);
 
@@ -66,7 +67,7 @@ public sealed class EmployeeRepositoryTests
         await using var context = CreateContext();
         context.Employees.Add(CreateEmployee(1, "EMP001", "taken@example.test"));
         await context.SaveChangesAsync();
-        var repository = new EmployeeRepository(context);
+        var repository = new EmployeeRepository(context, NullLogger<EmployeeRepository>.Instance);
 
         var result = await repository.EmailExistsAsync("taken@example.test", excludedId, CancellationToken.None);
 
@@ -77,7 +78,7 @@ public sealed class EmployeeRepositoryTests
     public async Task AddAsync_NewEmployee_AddsAndPersistsEmployee()
     {
         await using var context = CreateContext();
-        var repository = new EmployeeRepository(context);
+        var repository = new EmployeeRepository(context, NullLogger<EmployeeRepository>.Instance);
         var employee = CreateEmployee(0, "EMP009", "nine@example.test");
 
         await repository.AddAsync(employee, CancellationToken.None);
@@ -99,7 +100,7 @@ public sealed class EmployeeRepositoryTests
         context.ChangeTracker.Clear();
         existing = await context.Employees.FindAsync(3);
         var updated = CreateEmployee(3, "EMP300", "new@example.test");
-        var repository = new EmployeeRepository(context);
+        var repository = new EmployeeRepository(context, NullLogger<EmployeeRepository>.Instance);
 
         repository.Update(existing!, updated);
 
@@ -115,7 +116,7 @@ public sealed class EmployeeRepositoryTests
         var employee = CreateEmployee(4, "EMP004", "four@example.test");
         context.Employees.Add(employee);
         await context.SaveChangesAsync();
-        var repository = new EmployeeRepository(context);
+        var repository = new EmployeeRepository(context, NullLogger<EmployeeRepository>.Instance);
 
         repository.Delete(employee);
         Assert.Equal(EntityState.Deleted, context.Entry(employee).State);
