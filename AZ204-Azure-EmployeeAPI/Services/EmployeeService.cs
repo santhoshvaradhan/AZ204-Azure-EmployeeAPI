@@ -1,84 +1,109 @@
 using AZ204_Azure_EmployeeAPI.Models;
 using AZ204_Azure_EmployeeAPI.Repositories;
+using Microsoft.Extensions.Logging;
 
 namespace AZ204_Azure_EmployeeAPI.Services;
 
-public sealed class EmployeeService(IEmployeeRepository employeeRepository) : IEmployeeService
+public sealed class EmployeeService(
+    IEmployeeRepository employeeRepository,
+    ILogger<EmployeeService> logger) : IEmployeeService
 {
-    public Task<IReadOnlyList<Employee>> GetAllAsync(CancellationToken cancellationToken)
-    {
-        return employeeRepository.GetAllAsync(cancellationToken);
-    }
-
-    public Task<Employee?> GetByIdAsync(int id, CancellationToken cancellationToken)
-    {
-        return employeeRepository.GetByIdAsync(id, trackChanges: false, cancellationToken);
-    }
-
-    public async Task<EmployeeOperationResult> CreateAsync(
-        Employee employee,
-        CancellationToken cancellationToken)
-    {
-        var errors = await ValidateUniquenessAsync(employee, excludedId: null, cancellationToken);
-        if (errors.Count > 0)
+    public Task<IReadOnlyList<Employee>> GetAllAsync(CancellationToken cancellationToken) =>
+        ExecuteWithErrorLoggingAsync("retrieve all employees", async () =>
         {
-            return EmployeeOperationResult.ValidationFailure(errors);
-        }
+            var employees = await employeeRepository.GetAllAsync(cancellationToken);
+            logger.LogInformation("Retrieved employees. EmployeeCount: {EmployeeCount}", employees.Count);
+            return employees;
+        });
 
-        employee.Id = 0;
-        await employeeRepository.AddAsync(employee, cancellationToken);
-        await employeeRepository.SaveChangesAsync(cancellationToken);
+    public Task<Employee?> GetByIdAsync(int id, CancellationToken cancellationToken) =>
+        ExecuteWithErrorLoggingAsync("retrieve employee", async () =>
+        {
+            var employee = await employeeRepository.GetByIdAsync(id, trackChanges: false, cancellationToken);
+            if (employee is null)
+            {
+                logger.LogWarning("Employee was not found. EmployeeId: {EmployeeId}", id);
+                return null;
+            }
 
-        return EmployeeOperationResult.Success(employee);
-    }
+            logger.LogInformation("Retrieved employee. EmployeeId: {EmployeeId}", id);
+            return employee;
+        });
 
-    public async Task<EmployeeOperationResult> UpdateAsync(
+    public Task<EmployeeOperationResult> CreateAsync(
+        Employee employee,
+        CancellationToken cancellationToken) =>
+        ExecuteWithErrorLoggingAsync("create employee", async () =>
+        {
+            var errors = await ValidateUniquenessAsync(employee, excludedId: null, cancellationToken);
+            if (errors.Count > 0)
+            {
+                logger.LogWarning("Employee creation was rejected by uniqueness validation.");
+                return EmployeeOperationResult.ValidationFailure(errors);
+            }
+
+            employee.Id = 0;
+            await employeeRepository.AddAsync(employee, cancellationToken);
+            await employeeRepository.SaveChangesAsync(cancellationToken);
+
+            logger.LogInformation("Employee created successfully. EmployeeId: {EmployeeId}", employee.Id);
+            return EmployeeOperationResult.Success(employee);
+        });
+
+    public Task<EmployeeOperationResult> UpdateAsync(
         int id,
         Employee employee,
-        CancellationToken cancellationToken)
-    {
-        var existingEmployee = await employeeRepository.GetByIdAsync(
-            id,
-            trackChanges: true,
-            cancellationToken);
-
-        if (existingEmployee is null)
+        CancellationToken cancellationToken) =>
+        ExecuteWithErrorLoggingAsync("update employee", async () =>
         {
-            return EmployeeOperationResult.NotFoundResult();
-        }
+            var existingEmployee = await employeeRepository.GetByIdAsync(
+                id,
+                trackChanges: true,
+                cancellationToken);
 
-        var errors = await ValidateUniquenessAsync(employee, id, cancellationToken);
-        if (errors.Count > 0)
-        {
-            return EmployeeOperationResult.ValidationFailure(errors);
-        }
+            if (existingEmployee is null)
+            {
+                logger.LogWarning("Employee update was requested for a missing employee. EmployeeId: {EmployeeId}", id);
+                return EmployeeOperationResult.NotFoundResult();
+            }
 
-        employee.Id = id;
-        employeeRepository.Update(existingEmployee, employee);
-        await employeeRepository.SaveChangesAsync(cancellationToken);
+            var errors = await ValidateUniquenessAsync(employee, id, cancellationToken);
+            if (errors.Count > 0)
+            {
+                logger.LogWarning("Employee update was rejected by uniqueness validation. EmployeeId: {EmployeeId}", id);
+                return EmployeeOperationResult.ValidationFailure(errors);
+            }
 
-        return EmployeeOperationResult.Success(existingEmployee);
-    }
+            employee.Id = id;
+            employeeRepository.Update(existingEmployee, employee);
+            await employeeRepository.SaveChangesAsync(cancellationToken);
 
-    public async Task<EmployeeOperationResult> DeleteAsync(
+            logger.LogInformation("Employee updated successfully. EmployeeId: {EmployeeId}", id);
+            return EmployeeOperationResult.Success(existingEmployee);
+        });
+
+    public Task<EmployeeOperationResult> DeleteAsync(
         int id,
-        CancellationToken cancellationToken)
-    {
-        var employee = await employeeRepository.GetByIdAsync(
-            id,
-            trackChanges: true,
-            cancellationToken);
-
-        if (employee is null)
+        CancellationToken cancellationToken) =>
+        ExecuteWithErrorLoggingAsync("delete employee", async () =>
         {
-            return EmployeeOperationResult.NotFoundResult();
-        }
+            var employee = await employeeRepository.GetByIdAsync(
+                id,
+                trackChanges: true,
+                cancellationToken);
 
-        employeeRepository.Delete(employee);
-        await employeeRepository.SaveChangesAsync(cancellationToken);
+            if (employee is null)
+            {
+                logger.LogWarning("Employee deletion was requested for a missing employee. EmployeeId: {EmployeeId}", id);
+                return EmployeeOperationResult.NotFoundResult();
+            }
 
-        return EmployeeOperationResult.Success(employee);
-    }
+            employeeRepository.Delete(employee);
+            await employeeRepository.SaveChangesAsync(cancellationToken);
+
+            logger.LogInformation("Employee deleted successfully. EmployeeId: {EmployeeId}", id);
+            return EmployeeOperationResult.Success(employee);
+        });
 
     private async Task<IReadOnlyDictionary<string, string[]>> ValidateUniquenessAsync(
         Employee employee,
@@ -104,5 +129,22 @@ public sealed class EmployeeService(IEmployeeRepository employeeRepository) : IE
         }
 
         return errors;
+    }
+
+    private async Task<T> ExecuteWithErrorLoggingAsync<T>(string operation, Func<Task<T>> action)
+    {
+        try
+        {
+            return await action();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Employee operation failed. Operation: {Operation}", operation);
+            throw;
+        }
     }
 }

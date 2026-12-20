@@ -1,7 +1,9 @@
 using AZ204_Azure_EmployeeAPI.Controllers;
 using AZ204_Azure_EmployeeAPI.Models;
 using AZ204_Azure_EmployeeAPI.Services;
+using AZ204_Azure_EmployeeAPI_Tests.UnitTests.Helpers;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AZ204_Azure_EmployeeAPI_Tests.UnitTests.Controllers;
 
@@ -13,7 +15,7 @@ public sealed class EmployeesControllerTests
         // Arrange
         var employees = new[] { CreateEmployee(3, "EMP003"), CreateEmployee(8, "EMP008") };
         var service = new EmployeeServiceFake { GetAllResult = employees };
-        var controller = new EmployeesController(service);
+        var controller = new EmployeesController(service, NullLogger<EmployeesController>.Instance);
         var cancellationToken = new CancellationToken(canceled: true);
 
         // Act
@@ -33,7 +35,7 @@ public sealed class EmployeesControllerTests
         // Arrange
         IReadOnlyList<Employee> employees = Array.Empty<Employee>();
         var service = new EmployeeServiceFake { GetAllResult = employees };
-        var controller = new EmployeesController(service);
+        var controller = new EmployeesController(service, NullLogger<EmployeesController>.Instance);
 
         // Act
         var result = await controller.GetAll(CancellationToken.None);
@@ -53,7 +55,7 @@ public sealed class EmployeesControllerTests
         const int id = 27;
         var employee = CreateEmployee(id, "EMP027");
         var service = new EmployeeServiceFake { GetByIdResult = employee };
-        var controller = new EmployeesController(service);
+        var controller = new EmployeesController(service, NullLogger<EmployeesController>.Instance);
         var cancellationToken = new CancellationToken(canceled: true);
 
         // Act
@@ -73,7 +75,7 @@ public sealed class EmployeesControllerTests
         // Arrange
         const int id = 404;
         var service = new EmployeeServiceFake { GetByIdResult = null };
-        var controller = new EmployeesController(service);
+        var controller = new EmployeesController(service, NullLogger<EmployeesController>.Instance);
         var cancellationToken = CancellationToken.None;
 
         // Act
@@ -93,7 +95,7 @@ public sealed class EmployeesControllerTests
         var employee = CreateEmployee(0, "EMP913");
         employee.Id = 913;
         var service = new EmployeeServiceFake { CreateResult = EmployeeOperationResult.Success(employee) };
-        var controller = new EmployeesController(service);
+        var controller = new EmployeesController(service, NullLogger<EmployeesController>.Instance);
         var cancellationToken = new CancellationToken(canceled: true);
 
         // Act
@@ -122,7 +124,7 @@ public sealed class EmployeesControllerTests
         {
             CreateResult = EmployeeOperationResult.ValidationFailure(serviceErrors)
         };
-        var controller = new EmployeesController(service);
+        var controller = new EmployeesController(service, NullLogger<EmployeesController>.Instance);
         controller.ModelState.AddModelError(nameof(Employee.Email), "Email is required.");
         var cancellationToken = CancellationToken.None;
 
@@ -147,7 +149,7 @@ public sealed class EmployeesControllerTests
         const int id = 17;
         var employee = CreateEmployee(0, "EMP017");
         var service = new EmployeeServiceFake { UpdateResult = EmployeeOperationResult.Success(employee) };
-        var controller = new EmployeesController(service);
+        var controller = new EmployeesController(service, NullLogger<EmployeesController>.Instance);
         var cancellationToken = new CancellationToken(canceled: true);
 
         // Act
@@ -168,7 +170,7 @@ public sealed class EmployeesControllerTests
         const int id = 404;
         var employee = CreateEmployee(0, "EMP404");
         var service = new EmployeeServiceFake { UpdateResult = EmployeeOperationResult.NotFoundResult() };
-        var controller = new EmployeesController(service);
+        var controller = new EmployeesController(service, NullLogger<EmployeesController>.Instance);
         var cancellationToken = CancellationToken.None;
 
         // Act
@@ -188,7 +190,8 @@ public sealed class EmployeesControllerTests
         const int routeId = 12;
         var employee = CreateEmployee(13, "EMP013");
         var service = new EmployeeServiceFake();
-        var controller = new EmployeesController(service);
+        var logger = new RecordingLogger<EmployeesController>();
+        var controller = new EmployeesController(service, logger);
 
         // Act
         var result = await controller.Update(routeId, employee, CancellationToken.None);
@@ -203,6 +206,9 @@ public sealed class EmployeesControllerTests
             Assert.Single(problem.Errors[nameof(Employee.Id)]));
         Assert.Empty(service.UpdateCalls);
         Assert.Empty(service.GetByIdCalls);
+        var warning = Assert.Single(logger.Entries);
+        Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Warning, warning.Level);
+        Assert.Contains("RouteEmployeeId: 12, BodyEmployeeId: 13", warning.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -219,7 +225,7 @@ public sealed class EmployeesControllerTests
         {
             UpdateResult = EmployeeOperationResult.ValidationFailure(errors)
         };
-        var controller = new EmployeesController(service);
+        var controller = new EmployeesController(service, NullLogger<EmployeesController>.Instance);
 
         // Act
         var result = await controller.Update(id, employee, CancellationToken.None);
@@ -241,7 +247,7 @@ public sealed class EmployeesControllerTests
         const int id = 31;
         var employee = CreateEmployee(id, "EMP031");
         var service = new EmployeeServiceFake { DeleteResult = EmployeeOperationResult.Success(employee) };
-        var controller = new EmployeesController(service);
+        var controller = new EmployeesController(service, NullLogger<EmployeesController>.Instance);
         var cancellationToken = new CancellationToken(canceled: true);
 
         // Act
@@ -261,7 +267,7 @@ public sealed class EmployeesControllerTests
         // Arrange
         const int id = 404;
         var service = new EmployeeServiceFake { DeleteResult = EmployeeOperationResult.NotFoundResult() };
-        var controller = new EmployeesController(service);
+        var controller = new EmployeesController(service, NullLogger<EmployeesController>.Instance);
         var cancellationToken = CancellationToken.None;
 
         // Act

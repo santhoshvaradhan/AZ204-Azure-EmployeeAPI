@@ -1,9 +1,12 @@
 using Azure;
 using Azure.Core;
 using AZ204_Azure_EmployeeAPI.Services;
+using AZ204_Azure_EmployeeAPI_Tests.UnitTests.Helpers;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AZ204_Azure_EmployeeAPI_Tests.UnitTests.Services;
 
@@ -82,16 +85,22 @@ public sealed class BlobStorageServiceTests
     [Fact]
     public async Task UploadAsync_UnexpectedRequestFailedException_Propagates()
     {
-        var blob = new StubBlobClient { UploadException = new RequestFailedException(500, "server error") };
-        var service = CreateService(new StubBlobContainerClient(blob));
+        var exception = new RequestFailedException(500, "server error");
+        var blob = new StubBlobClient { UploadException = exception };
+        var logger = new RecordingLogger<BlobStorageService>();
+        var service = CreateService(new StubBlobContainerClient(blob), logger);
         await using var content = new MemoryStream([1, 2, 3]);
 
-        var exception = await Assert.ThrowsAsync<RequestFailedException>(
+        var actualException = await Assert.ThrowsAsync<RequestFailedException>(
             () => service.UploadAsync("report.txt", content, "text/plain", CancellationToken.None));
 
-        Assert.Equal(500, exception.Status);
+        Assert.Same(exception, actualException);
+        Assert.Equal(500, actualException.Status);
         Assert.Equal(1, blob.UploadCount);
         Assert.Equal(0, blob.GetPropertiesCallCount);
+        var error = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Error, error.Level);
+        Assert.Same(exception, error.Exception);
     }
 
     [Theory]
@@ -286,13 +295,18 @@ public sealed class BlobStorageServiceTests
         Assert.True(result.Value);
     }
 
-    private static BlobStorageService CreateService(BlobContainerClient? container = null)
+    private static BlobStorageService CreateService(
+        BlobContainerClient? container = null,
+        ILogger<BlobStorageService>? logger = null)
     {
         var blobServiceClient = container is null
             ? new BlobServiceClient("UseDevelopmentStorage=true", new BlobClientOptions())
             : new StubBlobServiceClient(container);
         var configuration = new ConfigurationBuilder().Build();
-        return new BlobStorageService(blobServiceClient, configuration);
+        return new BlobStorageService(
+            blobServiceClient,
+            configuration,
+            logger ?? NullLogger<BlobStorageService>.Instance);
     }
 
     private sealed class StubBlobServiceClient(BlobContainerClient container) : BlobServiceClient

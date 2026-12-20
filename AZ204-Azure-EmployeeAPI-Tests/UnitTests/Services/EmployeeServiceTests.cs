@@ -1,6 +1,8 @@
 using AZ204_Azure_EmployeeAPI.Models;
 using AZ204_Azure_EmployeeAPI.Repositories;
 using AZ204_Azure_EmployeeAPI.Services;
+using AZ204_Azure_EmployeeAPI_Tests.UnitTests.Helpers;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AZ204_Azure_EmployeeAPI_Tests.UnitTests.Services;
 
@@ -13,7 +15,7 @@ public sealed class EmployeeServiceTests
         var first = CreateEmployee(1, "EMP001", "first@example.test");
         var second = CreateEmployee(2, "EMP002", "second@example.test");
         var repository = new EmployeeRepositoryFake(first, second);
-        var service = new EmployeeService(repository);
+        var service = new EmployeeService(repository, NullLogger<EmployeeService>.Instance);
         var cancellationToken = new CancellationToken(canceled: true);
 
         // Act
@@ -30,7 +32,7 @@ public sealed class EmployeeServiceTests
     {
         // Arrange
         var repository = new EmployeeRepositoryFake();
-        var service = new EmployeeService(repository);
+        var service = new EmployeeService(repository, NullLogger<EmployeeService>.Instance);
 
         // Act
         var result = await service.GetAllAsync(CancellationToken.None);
@@ -42,12 +44,32 @@ public sealed class EmployeeServiceTests
     }
 
     [Fact]
+    public async Task GetAll_RepositoryThrows_LogsAndRethrowsOriginalException()
+    {
+        // Arrange
+        var exception = new InvalidOperationException("Database query failed.");
+        var repository = new EmployeeRepositoryFake { GetAllException = exception };
+        var logger = new RecordingLogger<EmployeeService>();
+        var service = new EmployeeService(repository, logger);
+
+        // Act
+        var actualException = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.GetAllAsync(CancellationToken.None));
+
+        // Assert
+        Assert.Same(exception, actualException);
+        var error = Assert.Single(logger.Entries);
+        Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Error, error.Level);
+        Assert.Same(exception, error.Exception);
+    }
+
+    [Fact]
     public async Task GetById_ExistingId_ReturnsEmployee()
     {
         // Arrange
         var employee = CreateEmployee(27, "EMP027", "person27@example.test");
         var repository = new EmployeeRepositoryFake(employee);
-        var service = new EmployeeService(repository);
+        var service = new EmployeeService(repository, NullLogger<EmployeeService>.Instance);
         var cancellationToken = new CancellationToken(canceled: true);
 
         // Act
@@ -64,7 +86,8 @@ public sealed class EmployeeServiceTests
     {
         // Arrange
         var repository = new EmployeeRepositoryFake(CreateEmployee(27, "EMP027", "person27@example.test"));
-        var service = new EmployeeService(repository);
+        var logger = new RecordingLogger<EmployeeService>();
+        var service = new EmployeeService(repository, logger);
 
         // Act
         var result = await service.GetByIdAsync(404, CancellationToken.None);
@@ -73,6 +96,9 @@ public sealed class EmployeeServiceTests
         Assert.Null(result);
         Assert.Single(repository.GetByIdCalls);
         Assert.Equal((404, false, CancellationToken.None), repository.GetByIdCalls[0]);
+        var warning = Assert.Single(logger.Entries);
+        Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Warning, warning.Level);
+        Assert.Contains("EmployeeId: 404", warning.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -80,7 +106,7 @@ public sealed class EmployeeServiceTests
     {
         // Arrange
         var repository = new EmployeeRepositoryFake();
-        var service = new EmployeeService(repository);
+        var service = new EmployeeService(repository, NullLogger<EmployeeService>.Instance);
         var employee = CreateEmployee(913, "EMP913", "new@example.test");
         var cancellationToken = new CancellationToken(canceled: true);
 
@@ -105,7 +131,7 @@ public sealed class EmployeeServiceTests
     {
         // Arrange
         var repository = new EmployeeRepositoryFake(CreateEmployee(5, "EMP005", "existing@example.test"));
-        var service = new EmployeeService(repository);
+        var service = new EmployeeService(repository, NullLogger<EmployeeService>.Instance);
         var employee = CreateEmployee(99, "EMP005", "different@example.test");
 
         // Act
@@ -127,7 +153,8 @@ public sealed class EmployeeServiceTests
     {
         // Arrange
         var repository = new EmployeeRepositoryFake(CreateEmployee(5, "EMP005", "taken@example.test"));
-        var service = new EmployeeService(repository);
+        var logger = new RecordingLogger<EmployeeService>();
+        var service = new EmployeeService(repository, logger);
         var employee = CreateEmployee(99, "EMP099", "taken@example.test");
 
         // Act
@@ -141,6 +168,9 @@ public sealed class EmployeeServiceTests
         Assert.Equal(("taken@example.test", (int?)null, CancellationToken.None), repository.EmailChecks[0]);
         Assert.Equal(0, repository.AddCallCount);
         Assert.Equal(0, repository.SaveChangesCallCount);
+        var warning = Assert.Single(logger.Entries);
+        Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Warning, warning.Level);
+        Assert.DoesNotContain("taken@example.test", warning.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -148,7 +178,7 @@ public sealed class EmployeeServiceTests
     {
         // Arrange
         var repository = new EmployeeRepositoryFake();
-        var service = new EmployeeService(repository);
+        var service = new EmployeeService(repository, NullLogger<EmployeeService>.Instance);
         var employee = new Employee { EmployeeCode = "", Email = "", Salary = 0m };
 
         // Act
@@ -172,7 +202,7 @@ public sealed class EmployeeServiceTests
         const int id = 7;
         var existingEmployee = CreateEmployee(id, "EMP007", "old@example.test");
         var repository = new EmployeeRepositoryFake(existingEmployee);
-        var service = new EmployeeService(repository);
+        var service = new EmployeeService(repository, NullLogger<EmployeeService>.Instance);
         var updatedEmployee = CreateEmployee(999, "EMP070", "updated@example.test");
         var cancellationToken = new CancellationToken(canceled: true);
 
@@ -200,7 +230,7 @@ public sealed class EmployeeServiceTests
     {
         // Arrange
         var repository = new EmployeeRepositoryFake();
-        var service = new EmployeeService(repository);
+        var service = new EmployeeService(repository, NullLogger<EmployeeService>.Instance);
         var employee = CreateEmployee(10, "EMP010", "person10@example.test");
 
         // Act
@@ -225,7 +255,7 @@ public sealed class EmployeeServiceTests
         var target = CreateEmployee(id, "EMP007", "target@example.test");
         var conflict = CreateEmployee(8, "EMP008", "conflict@example.test");
         var repository = new EmployeeRepositoryFake(target, conflict);
-        var service = new EmployeeService(repository);
+        var service = new EmployeeService(repository, NullLogger<EmployeeService>.Instance);
         var update = CreateEmployee(99, "EMP008", "unique@example.test");
 
         // Act
@@ -247,7 +277,7 @@ public sealed class EmployeeServiceTests
         // Arrange
         var existingEmployee = CreateEmployee(7, "EMP007", "existing@example.test");
         var repository = new EmployeeRepositoryFake(existingEmployee);
-        var service = new EmployeeService(repository);
+        var service = new EmployeeService(repository, NullLogger<EmployeeService>.Instance);
         var update = new Employee { EmployeeCode = "", Email = "", Salary = 0m };
 
         // Act
@@ -270,7 +300,7 @@ public sealed class EmployeeServiceTests
         // Arrange
         var employee = CreateEmployee(12, "EMP012", "person12@example.test");
         var repository = new EmployeeRepositoryFake(employee);
-        var service = new EmployeeService(repository);
+        var service = new EmployeeService(repository, NullLogger<EmployeeService>.Instance);
         var cancellationToken = new CancellationToken(canceled: true);
 
         // Act
@@ -292,7 +322,7 @@ public sealed class EmployeeServiceTests
     {
         // Arrange
         var repository = new EmployeeRepositoryFake(CreateEmployee(12, "EMP012", "person12@example.test"));
-        var service = new EmployeeService(repository);
+        var service = new EmployeeService(repository, NullLogger<EmployeeService>.Instance);
 
         // Act
         var result = await service.DeleteAsync(404, CancellationToken.None);
@@ -325,6 +355,7 @@ public sealed class EmployeeServiceTests
     private sealed class EmployeeRepositoryFake(params Employee[] employees) : IEmployeeRepository
     {
         public List<Employee> Employees { get; } = [.. employees];
+        public Exception? GetAllException { get; init; }
         public int GetAllCallCount { get; private set; }
         public CancellationToken GetAllCancellationToken { get; private set; }
         public List<(int Id, bool TrackChanges, CancellationToken CancellationToken)> GetByIdCalls { get; } = [];
@@ -345,7 +376,9 @@ public sealed class EmployeeServiceTests
         {
             GetAllCallCount++;
             GetAllCancellationToken = cancellationToken;
-            return Task.FromResult<IReadOnlyList<Employee>>(Employees.ToArray());
+            return GetAllException is null
+                ? Task.FromResult<IReadOnlyList<Employee>>(Employees.ToArray())
+                : Task.FromException<IReadOnlyList<Employee>>(GetAllException);
         }
 
         public Task<Employee?> GetByIdAsync(int id, bool trackChanges, CancellationToken cancellationToken)
